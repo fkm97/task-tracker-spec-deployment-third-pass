@@ -40,13 +40,21 @@ export default function App() {
   }
 
   async function handleStatusChange(id, status) {
-    await updateTask(id, { status })
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, status } : t))
+    try {
+      await updateTask(id, { status })
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, status } : t))
+    } catch (e) {
+      setError(`Failed to update task: ${e.message}`)
+    }
   }
 
   async function handleDelete(id) {
-    await deleteTask(id)
-    setTasks(prev => prev.filter(t => t.id !== id))
+    try {
+      await deleteTask(id)
+      setTasks(prev => prev.filter(t => t.id !== id))
+    } catch (e) {
+      setError(`Failed to delete task: ${e.message}`)
+    }
   }
 
   return (
