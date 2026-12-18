@@ -117,7 +117,7 @@ resource "aws_s3_bucket_policy" "frontend" {
 # ─────────────────────────────────────────────
 # Lambda — Backend API
 # ─────────────────────────────────────────────
-# Run build.py before terraform apply to generate backend/lambda.zip
+# Run build-lambda-pkg.py before terraform apply to generate backend/lambda.zip
 #
 # Uses the shared Lambda execution role your instructor pre-created for the
 # cohort (no student-managed IAM). Pass its ARN with -var=lambda_role_arn=...

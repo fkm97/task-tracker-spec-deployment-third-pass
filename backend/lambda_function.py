@@ -12,6 +12,9 @@ PG_PASSWORD = os.environ["PG_PASSWORD"]
 
 _TABLE_READY = False
 
+VALID_PRIORITIES = ("low", "medium", "high")
+VALID_STATUSES = ("todo", "in-progress", "done")
+
 
 def get_connection():
     return pg8000.native.Connection(
@@ -59,6 +62,7 @@ def lambda_handler(event, context):
             "body": "",
         }
 
+    conn = None
     try:
         conn = get_connection()
         ensure_table(conn)
@@ -67,12 +71,16 @@ def lambda_handler(event, context):
             return get_tasks(conn)
 
         if method == "POST" and path == "/tasks":
-            body = json.loads(event.get("body") or "{}")
+            body = parse_body(event)
+            if body is None:
+                return response(400, {"error": "Request body must be a JSON object"})
             return create_task(conn, body)
 
         if method == "PUT" and path.startswith("/tasks/"):
             task_id = path.split("/")[-1]
-            body = json.loads(event.get("body") or "{}")
+            body = parse_body(event)
+            if body is None:
+                return response(400, {"error": "Request body must be a JSON object"})
             return update_task(conn, task_id, body)
 
         if method == "DELETE" and path.startswith("/tasks/"):
@@ -82,8 +90,34 @@ def lambda_handler(event, context):
         return response(404, {"error": f"Route not found: {method} {path}"})
 
     except Exception as e:
-        print(f"Error: {e}")
-        return response(500, {"error": str(e)})
+        print(f"Error: {e!r}")
+        return response(500, {"error": "Internal server error"})
+
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def parse_body(event):
+    try:
+        body = json.loads(event.get("body") or "{}")
+    except (TypeError, ValueError):
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def validate_fields(fields):
+    if "title" in fields:
+        title = fields["title"]
+        if not isinstance(title, str) or not title.strip():
+            return "title must be a non-empty string"
+    if "description" in fields and not isinstance(fields["description"], str):
+        return "description must be a string"
+    if "priority" in fields and fields["priority"] not in VALID_PRIORITIES:
+        return "priority must be one of: " + ", ".join(VALID_PRIORITIES)
+    if "status" in fields and fields["status"] not in VALID_STATUSES:
+        return "status must be one of: " + ", ".join(VALID_STATUSES)
+    return None
 
 
 def get_tasks(conn):
@@ -95,10 +129,14 @@ def get_tasks(conn):
 
 
 def create_task(conn, body):
-    title = body.get("title", "").strip()
-    if not title:
+    if "title" not in body:
         return response(400, {"error": "title is required"})
+    fields = {k: body[k] for k in ("title", "description", "priority") if k in body}
+    error = validate_fields(fields)
+    if error:
+        return response(400, {"error": error})
 
+    title = body["title"].strip()
     description = body.get("description", "")
     priority = body.get("priority", "medium")
 
@@ -120,6 +158,9 @@ def update_task(conn, task_id, body):
     updates = {k: v for k, v in body.items() if k in allowed}
     if not updates:
         return response(400, {"error": "No valid fields to update"})
+    error = validate_fields(updates)
+    if error:
+        return response(400, {"error": error})
 
     try:
         task_id_int = int(task_id)

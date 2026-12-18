@@ -23,7 +23,9 @@ deploy_backend() {
   rm -rf "$BUILD_DIR" && mkdir "$BUILD_DIR"
   pip3 install -r "$BACKEND_DIR/requirements.txt" -t "$BUILD_DIR" -q
   cp "$BACKEND_DIR/lambda_function.py" "$BUILD_DIR/"
-  zip -r "$BACKEND_DIR/lambda.zip" "$BUILD_DIR" -x "*.pyc" -x "*/__pycache__/*" -q
+  ZIP_PATH="$(cd "$BACKEND_DIR" && pwd)/lambda.zip"
+  rm -f "$ZIP_PATH"
+  (cd "$BUILD_DIR" && zip -r "$ZIP_PATH" . -x "*.pyc" -x "*/__pycache__/*" -q)
 
   echo "==> Deploying Lambda..."
   aws lambda update-function-code \

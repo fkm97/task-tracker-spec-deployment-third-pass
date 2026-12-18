@@ -74,12 +74,79 @@ task-tracker/
 │   └── vite.config.js
 ├── backend/                   ← Lambda function
 │   ├── lambda_function.py
-│   └── requirements.txt
+│   ├── local_server.py        ← Local HTTP adapter (local use only)
+│   ├── requirements.txt
+│   └── tests/                 ← unittest suite
 ├── terraform/                 ← AWS infrastructure
 │   ├── main.tf
 │   ├── variables.tf
 │   └── outputs.tf
+├── build-lambda-pkg.py        ← Builds backend/lambda.zip
 └── deploy.sh                  ← One-command deployment
+```
+
+Local Deployment
+----------------
+
+Runs the full app on your machine with no AWS account. All services listen on localhost only.
+
+```
+Browser → Vite dev server (localhost:5173) → local_server.py (127.0.0.1:8000) → PostgreSQL (localhost:5432)
+```
+
+`backend/local_server.py` passes each request to the same `lambda_handler` that runs on AWS.
+
+**Prerequisites:** Node.js 18+, Python 3.12+, PostgreSQL installed locally (Ubuntu/Debian: `sudo apt-get install -y postgresql`).
+
+**1. Create the database** (run from the project root; the password is temporary and lives only in this terminal):
+
+```bash
+export PG_HOST=127.0.0.1 PG_PORT=5432 PG_DATABASE=tasktracker PG_USER=tasktracker
+export PG_PASSWORD="$(openssl rand -hex 16)"
+sudo -u postgres psql -v pw="$PG_PASSWORD" <<< "CREATE ROLE tasktracker LOGIN PASSWORD :'pw';"
+sudo -u postgres createdb -O tasktracker tasktracker
+```
+
+**2. Start the backend** (same terminal, so the `PG_*` variables are set):
+
+```bash
+python3 -m pip install -r backend/requirements.txt
+python3 backend/local_server.py
+```
+
+The `tasks` table is created on the first request. If a required variable is missing, the server exits and names it.
+
+**3. Start the frontend** (second terminal; leave `VITE_API_URL` unset so requests use the dev proxy):
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173.
+
+**4. Run the tests** (no database needed):
+
+```bash
+python3 -m unittest discover -s backend/tests
+```
+
+**5. Stop:** press Ctrl+C in both terminals. To remove the local database:
+
+```bash
+sudo -u postgres dropdb tasktracker
+sudo -u postgres dropuser tasktracker
+```
+
+**Check the AWS files without deploying** (no AWS credentials needed; `init` only downloads the providers):
+
+```bash
+python3 build-lambda-pkg.py
+cd terraform
+terraform init -backend=false
+terraform fmt -check
+terraform validate
 ```
 
 Getting Started
@@ -165,7 +232,7 @@ You should see the Task Tracker Kanban board.
 Environment Variables (Lambda)
 ------------------------------
 
-Set these in the Lambda console under **Configuration → Environment variables**:
+Terraform sets these on the Lambda from your `postgres_*` variables. You can review them in the Lambda console under **Configuration → Environment variables**:
 
 | Key | Value |
 |-----|-------|
